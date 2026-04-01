@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "skills": {
+    "coding-standards": {
+      "source": "affaan-m/everything-claude-code",
+      "sourceType": "github",
+      "computedHash": "6fbcc04a39c442ee21f7030ccdd77b3db9720d3183de0f543ebf58728ab1a1b2"
+    }
+  }
+}

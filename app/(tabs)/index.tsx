@@ -1,98 +1,199 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { StyleSheet, TextInput, Pressable, ScrollView, View, Alert, Platform } from 'react-native';
+import { useRouter } from 'expo-router';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { useJobStore } from '@/hooks/use-job-store';
+import { Colors } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { scrapeJobsWithMCP } from '@/lib/mcp-client';
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { preferences, setPreferences, setLoading, setJobs } = useJobStore();
+  const colorScheme = useColorScheme() ?? 'light';
+  const router = useRouter();
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const handleSearch = async () => {
+    if (!preferences.title) {
+      const msg = 'Please enter a job title';
+      if (Platform.OS === 'web') alert(msg);
+      else Alert.alert('Error', msg);
+      return;
+    }
+
+    setLoading(true);
+    router.push('/(tabs)/explore');
+    
+    try {
+      const results = await scrapeJobsWithMCP(preferences);
+      setJobs(results);
+    } catch (error) {
+      console.error(error);
+      const msg = 'Failed to fetch jobs. Make sure the MCP server is running.';
+      if (Platform.OS === 'web') alert(msg);
+      else Alert.alert('Error', msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const types = ['Full-time', 'Internship', 'Part-time', 'Contract', 'Remote'];
+  const experiences = ['Any', 'Entry', 'Mid', 'Senior'];
+
+  return (
+    <ThemedView style={styles.container}>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.header}>
+          <ThemedText type="title" style={styles.title}>Find Your Dream Job</ThemedText>
+          <ThemedText style={styles.subtitle}>Set your preferences and let our MCP agent scrape the best opportunities for you.</ThemedText>
+        </View>
+
+        <View style={styles.form}>
+          <View style={styles.inputGroup}>
+            <ThemedText style={styles.label}>Job Title or Keywords</ThemedText>
+            <TextInput
+              style={[styles.input, { color: Colors[colorScheme].text, borderColor: Colors[colorScheme].icon }]}
+              placeholder="e.g. Software Engineer, Product Manager"
+              placeholderTextColor={Colors[colorScheme].icon}
+              value={preferences.title}
+              onChangeText={(text) => setPreferences({ title: text })}
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <ThemedText style={styles.label}>Location</ThemedText>
+            <TextInput
+              style={[styles.input, { color: Colors[colorScheme].text, borderColor: Colors[colorScheme].icon }]}
+              placeholder="e.g. Remote, Bangalore, San Francisco"
+              placeholderTextColor={Colors[colorScheme].icon}
+              value={preferences.location}
+              onChangeText={(text) => setPreferences({ location: text })}
+            />
+          </View>
+
+          <View style={styles.inputGroup}>
+            <ThemedText style={styles.label}>Job Type</ThemedText>
+            <View style={styles.chipContainer}>
+              {types.map((t) => (
+                <Pressable
+                  key={t}
+                  onPress={() => setPreferences({ type: t as any })}
+                  style={[
+                    styles.chip,
+                    { borderColor: Colors[colorScheme].icon + '40' }, // Added some transparency
+                    preferences.type === t && { backgroundColor: Colors[colorScheme].tint, borderColor: Colors[colorScheme].tint }
+                  ]}
+                >
+                  <ThemedText style={[
+                    styles.chipText, 
+                    preferences.type === t && { color: Colors[colorScheme].background, fontWeight: '700' }
+                  ]}>{t}</ThemedText>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+
+          <View style={styles.inputGroup}>
+            <ThemedText style={styles.label}>Experience Level</ThemedText>
+            <View style={styles.chipContainer}>
+              {experiences.map((e) => (
+                <Pressable
+                  key={e}
+                  onPress={() => setPreferences({ experience: e as any })}
+                  style={[
+                    styles.chip,
+                    { borderColor: Colors[colorScheme].icon + '40' },
+                    preferences.experience === e && { backgroundColor: Colors[colorScheme].tint, borderColor: Colors[colorScheme].tint }
+                  ]}
+                >
+                  <ThemedText style={[
+                    styles.chipText, 
+                    preferences.experience === e && { color: Colors[colorScheme].background, fontWeight: '700' }
+                  ]}>{e}</ThemedText>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+
+          <Pressable 
+            style={[styles.button, { backgroundColor: Colors[colorScheme].tint }]} 
+            onPress={handleSearch}
+          >
+            <ThemedText style={[styles.buttonText, { color: Colors[colorScheme].background }]}>Start Scraping Jobs</ThemedText>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 20,
+    paddingTop: 60,
+  },
+  header: {
+    marginBottom: 30,
+  },
+  title: {
+    fontSize: 32,
+    lineHeight: 40,
+    fontWeight: 'bold',
+    marginBottom: 10,
+  },
+  subtitle: {
+    fontSize: 16,
+    opacity: 0.7,
+  },
+  form: {
+    gap: 20,
+  },
+  inputGroup: {
+    gap: 8,
+  },
+  label: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  input: {
+    height: 56,
+    borderWidth: 1.5,
+    borderRadius: 16,
+    paddingHorizontal: 20,
+    fontSize: 16,
+  },
+  chipContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  chip: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1.5,
+  },
+  chipText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  button: {
+    height: 56,
+    borderRadius: 16,
+    justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
+    marginTop: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 6,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  buttonText: {
+    fontSize: 18,
+    fontWeight: 'bold',
   },
 });
